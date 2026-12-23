@@ -1,0 +1,46 @@
+{
+  "name": "bracket-order-manager",
+  "version": "0.1.0",
+  "description": "Risk-sized spot and linear perpetual brackets with supervised exits",
+  "author": "LostInSpacexoxo",
+  "license": "MIT",
+  "repository": "git+https://github.com/LostInSpacexoxo/bracket-order-manager.git",
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "bracket-order-manager": "dist/cli.js"
+  },
+  "scripts": {
+    "prepare": "npm run build",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --import ./test/offline.mjs --test test/*.test.mjs",
+    "test:live": "npm run build && node scripts/live.mjs",
+    "verify:package": "node scripts/verify-package.mjs"
+  },
+  "dependencies": {
+    "@siebly/htx-api": "1.2.0",
+    "@siebly/hyperliquid-api": "1.1.0",
+    "@siebly/kraken-api": "1.3.0",
+    "coinbase-api": "1.5.0",
+    "decimal.js": "10.6.0",
+    "gateio-api": "1.8.0",
+    "kucoin-api": "2.8.0",
+    "lossless-json": "4.3.4"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}
