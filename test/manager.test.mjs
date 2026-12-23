@@ -163,3 +163,22 @@ test('concurrent writer refuses the same journal before another private call',as
   await active;
   assert.deepEqual(h.placed,['entry']);
 });
+test('live mode cannot disable durable tracking with an empty journal path',async t => {
+  const h = setup(t,'tp');
+  await assert.rejects(executeBracket(input,{...h.opts,journal:''}),/journal path/);
+  assert.deepEqual(h.placed,[]);
+});
+test('a linked journal shares the single-writer lock',async t => {
+  const h = setup(t,'tp');
+  const { linkSync } = await import('node:fs');
+  h.control.fillEntry = false;
+  const controller = new AbortController();
+  const ready = new Promise(ok => { h.control.onInspect = ok; });
+  const active = executeBracket(input,{ ...h.opts, signal:controller.signal });
+  await ready;
+  try {
+    linkSync(h.journal,h.journal + '.alias');
+    await assert.rejects(cancelManagedBracket(h.journal + '.alias',{live:true}),/lock/);
+  } finally { controller.abort(); await active; }
+  assert.deepEqual(h.canceled,['entry-id']);
+});

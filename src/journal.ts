@@ -1,5 +1,5 @@
-import { appendFileSync, readFileSync, truncateSync, realpathSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { appendFileSync, readFileSync, truncateSync, openSync, closeSync, fstatSync, fsyncSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { createHash } from 'node:crypto';
@@ -101,15 +101,28 @@ export class Journal {
 export const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 
 export function journalStatus(file: string) {
+  if (typeof file !== 'string' || !file.trim()) throw new Error('A journal path is required');
   return new Journal(file).status();
 }
 
 // Use a local IPC listener for mutual exclusion. Linux abstract sockets and Windows
 // named pipes are released by the kernel on process death, including SIGKILL.
 export async function withJournal<T>(file: string | undefined, fn: (j: Journal) => Promise<T>) {
-  if (!file) return fn(new Journal());
+  if (file === undefined) return fn(new Journal());
+  if (typeof file !== 'string' || !file.trim()) throw new Error('A journal path is required');
   const path = resolve(file);
-  const key = digest(join(realpathSync(dirname(path)),basename(path))).slice(0,40);
+  // Path aliases (symlinks and hard links) must contend for the same writer.
+  const fd = openSync(path,'a',0o600);
+  let key: string;
+  try {
+    const stat = fstatSync(fd,{ bigint: true });
+    if (!stat.isFile()) throw new Error('Expected a regular journal file');
+    key = digest(stat.dev + '/' + stat.ino).slice(0,40);
+    if (stat.size === 0n && process.platform !== 'win32') {
+      const dir = openSync(dirname(path),'r');
+      try { fsyncSync(dir); } finally { closeSync(dir); }
+    }
+  } finally { closeSync(fd); }
   const name = 'bracket-manager-' + key;
   const endpoint = process.platform === 'linux' ? '\0' + name : process.platform === 'win32' ?
     '\\\\.\\pipe\\' + name : join(tmpdir(), name + '.sock');
