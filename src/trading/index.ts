@@ -1,4 +1,4 @@
-import type { Exchange, Market } from '../types.js';
+import { exchanges, type Exchange, type Market } from '../types.js';
 import type { BracketPlan } from '../plan.js';
 import type { Gateway } from './order.js';
 
@@ -13,6 +13,7 @@ function env(name: string) {
   return value;
 }
 export function credentials(exchange: Exchange, market: Market) {
+  if (!exchanges.includes(exchange) || !['spot','perp'].includes(market)) throw new Error('Invalid venue or market');
   rejectTrace();
   if (exchange === 'hyperliquid') {
     env('HYPERLIQUID_PRIVATE_KEY');

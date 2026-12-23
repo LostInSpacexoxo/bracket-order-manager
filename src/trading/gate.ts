@@ -5,7 +5,10 @@ import type { BracketPlan } from '../plan.js';
 import { check, fields, numeric, observation, orderId, requireMatch, type Gateway, type Ref } from './order.js';
 
 export function gate(p: BracketPlan, auth: { apiKey: string; apiSecret: string }): Gateway {
-  const c = new RestClient(auth, { ...network, headers: { 'X-Gate-Size-Decimal': '1' } });
+  const c = new RestClient(auth, { ...network, transformRequest: [(body, headers) => {
+    headers.set('X-Gate-Size-Decimal','1');
+    return typeof body === 'string' ? body : JSON.stringify(body);
+  }] });
   const spot = p.market === 'spot', contract = p.instrument, settle = 'usdt';
   async function regular(ref: Ref, id: string, child = false) {
     const o = spot ? await c.getSpotOrder({ order_id: id, currency_pair: contract }) :
