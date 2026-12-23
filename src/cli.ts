@@ -25,7 +25,7 @@ const planStrings = ['exchange','market','symbol','side','risk-quote','quote-amo
 function table(value: unknown, indent = ''): string {
   if (typeof value !== 'object' || value === null) return String(value);
   return Object.entries(value).map(([k,v]) => typeof v === 'object' && v !== null && Object.keys(v).length ?
-    indent + k + '\n' + table(v,indent + '  ') : indent + k.padEnd(24) + (Array.isArray(v) ? '[]' : String(v))).join('\n');
+    indent + k + '\n' + table(v,indent + '  ') : indent + k.padEnd(Math.max(24,k.length+1)) + (Array.isArray(v) ? '[]' : String(v))).join('\n');
 }
 async function main() {
   const [cmd,...args] = process.argv.slice(2);
@@ -40,6 +40,11 @@ async function main() {
   const options = Object.fromEntries([...strings.map(k => [k,{ type: 'string' as const }]),
     ...booleans.map(k => [k,{ type: 'boolean' as const }])]);
   let parsed;
+  // parseArgs otherwise interprets a negative offset as another option.
+  const offset = args.indexOf('--entry-offset-bps');
+  if (offset >= 0 && /^-(?:\d|\.\d)/.test(args[offset + 1] ?? '')) {
+    args.splice(offset,2,'--entry-offset-bps=' + args[offset + 1]);
+  }
   try { parsed = parseArgs({ args, options, strict: true, tokens: true }); }
   catch { throw new Error('Invalid command arguments. Use --help.'); }
   const names = parsed.tokens.filter(t => t.kind === 'option').map(t => t.name);

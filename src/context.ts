@@ -7,7 +7,7 @@ import { kraken } from './venues/kraken.js';
 import { htx } from './venues/htx.js';
 import { hyperliquid } from './venues/hyperliquid.js';
 import { rejectTrace } from './trading/index.js';
-import { network } from './network.js';
+import { gateNetwork, network } from './network.js';
 import { fixtures } from './fixtures.js';
 
 const parsers = { gateio, kucoin, coinbase, kraken, htx, hyperliquid };
@@ -24,7 +24,7 @@ async function live(p: Pair) {
   switch (p.exchange) {
     case 'gateio': {
       const { RestClient } = await import('gateio-api');
-      const c = new RestClient({}, network);
+      const c = new RestClient({}, gateNetwork);
       const contract = p.base + '_' + p.quote;
       if (spot) {
         const r = gateio(p, await c.getSpotCurrencyPair({ currency_pair: contract }));

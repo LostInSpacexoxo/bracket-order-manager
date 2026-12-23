@@ -69,3 +69,9 @@ for (const signal of ['SIGINT','SIGTERM']) {
     assert(![out,err,readFileSync(journal,'utf8')].some(s => s.includes('fixture-only')));
   });
 }
+test('CLI accepts an aggressive signed entry offset',() => {
+  const offsetPlan = plan.filter(s => !['--entry-price','50000'].includes(s));
+  const out = cmd(['plan',...offsetPlan,'--fixture','--entry-offset-bps','-10','--format','json']);
+  assert.equal(out.status,0,out.stderr);
+  assert.equal(JSON.parse(out.stdout).entryPrice,'50050');
+});

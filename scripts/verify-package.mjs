@@ -25,7 +25,7 @@ try {
     npm(['install','--offline',source],cwd);
     const args = ['plan','--exchange','gateio','--market','spot','--symbol','BTC/USDT','--side','buy',
       '--entry-price','50000','--risk-quote','1','--stop-loss-bps','100','--risk-reward','2','--fixture','--format','json'];
-    const plan = JSON.parse(run(join(cwd,'node_modules','.bin','bracket-order-manager'),args,cwd));
+    const plan = JSON.parse(npm(['exec','--offline','--','bracket-order-manager',...args],cwd));
     assert.equal(plan.rewardQuote,'2');
     run(process.execPath,['--input-type=module','-e',`
       import assert from 'node:assert/strict';

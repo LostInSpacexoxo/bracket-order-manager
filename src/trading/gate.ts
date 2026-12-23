@@ -1,15 +1,12 @@
 import type { FuturesPriceTriggeredOrder } from 'gateio-api';
 import { RestClient } from 'gateio-api';
-import { network } from '../network.js';
+import { gateNetwork } from '../network.js';
 import { D } from '../decimal.js';
 import type { BracketPlan } from '../plan.js';
 import { check, fields, numeric, observation, orderId, requireMatch, type Gateway, type Ref } from './order.js';
 
 export function gate(p: BracketPlan, auth: { apiKey: string; apiSecret: string }): Gateway {
-  const c = new RestClient(auth, { ...network, transformRequest: [(body, headers) => {
-    headers.set('X-Gate-Size-Decimal','1');
-    return typeof body === 'string' ? body : JSON.stringify(body);
-  }] });
+  const c = new RestClient(auth, gateNetwork);
   const spot = p.market === 'spot', contract = p.instrument, settle = 'usdt';
   // The SDK interpolates these IDs directly into a URL. Its declarations use
   // number, but venue IDs can be wider than JavaScript's safe integer range.
