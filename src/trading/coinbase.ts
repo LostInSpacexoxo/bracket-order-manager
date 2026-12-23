@@ -7,6 +7,20 @@ export function coinbase(p: BracketPlan, auth: { apiKey: string; apiSecret: stri
   const product_id = p.instrument;
   if (p.market === 'spot') {
     const c = new CBAdvancedTradeClient(auth, network);
+    async function findOrder(tag: string) {
+      let cursor: string | undefined;
+      for (let page = 0; page < 10; page++) {
+        const batch = await c.getOrders({ product_ids: [product_id], limit: 100, ...(cursor ? { cursor } : {}) });
+        const matches = batch.orders.filter(o => o.product_id === product_id && o.client_order_id === tag);
+        if (matches.length) {
+          requireMatch(matches.length === 1);
+          return matches[0];
+        }
+        if (!batch.has_next || !batch.cursor || batch.cursor === cursor) break;
+        cursor = batch.cursor;
+      }
+      throw new Error('Unconfirmed Coinbase order');
+    }
     return {
       async place(ref) {
         const { price, side, stop } = fields(p, ref.leg);
@@ -18,7 +32,7 @@ export function coinbase(p: BracketPlan, auth: { apiKey: string; apiSecret: stri
         return orderId(o.success_response?.order_id);
       },
       async inspect(ref) {
-        const { order: o } = await c.getOrder({ order_id: orderId(ref.id) });
+        const o = ref.id ? (await c.getOrder({ order_id: ref.id })).order : await findOrder(ref.clientId);
         const id = check(ref, o.order_id, o.client_order_id);
         requireMatch(o.product_id === product_id);
         return observation(id, o.status, ['OPEN','PENDING','QUEUED','CANCEL_QUEUED'], ['FILLED'], ['CANCELLED','CANCELED','EXPIRED','FAILED'], o.filled_size);

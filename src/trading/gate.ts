@@ -1,3 +1,4 @@
+import type { FuturesPriceTriggeredOrder } from 'gateio-api';
 import { RestClient } from 'gateio-api';
 import { network } from '../network.js';
 import { D } from '../decimal.js';
@@ -10,11 +11,37 @@ export function gate(p: BracketPlan, auth: { apiKey: string; apiSecret: string }
     return typeof body === 'string' ? body : JSON.stringify(body);
   }] });
   const spot = p.market === 'spot', contract = p.instrument, settle = 'usdt';
+  // The SDK interpolates these IDs directly into a URL. Its declarations use
+  // number, but venue IDs can be wider than JavaScript's safe integer range.
+  function getTrigger(id: string): Promise<FuturesPriceTriggeredOrder> {
+    // @ts-expect-error gateio-api 1.8.0 narrows this path parameter to number
+    return c.getFuturesPriceTriggeredOrder({ settle, order_id: id });
+  }
+  async function triggerId(ref: Ref) {
+    if (ref.id) return ref.id;
+    for (const status of ['open','finished'] as const) {
+      for (let offset = 0; offset < 1000; offset += 100) {
+        const page = spot ?
+          (await c.getSpotAutoOrders({ status, market: contract, limit: 100, offset }))
+            .filter(o => o.market === contract).map(o => ({ id: o.id, text: o.put.text })) :
+          (await c.getFuturesAutoOrders({ settle, status, contract, limit: 100, offset }))
+            .filter(o => o.initial.contract === contract).map(o => ({ id: o.id_string ?? o.id, text: o.initial.text }));
+        const matches = page.filter(o => o.text === ref.clientId);
+        if (matches.length) {
+          requireMatch(matches.length === 1);
+          return orderId(matches[0].id);
+        }
+        if (page.length < 100) break;
+      }
+    }
+    throw new Error('Unconfirmed trigger order');
+  }
   async function regular(ref: Ref, id: string, child = false) {
     const o = spot ? await c.getSpotOrder({ order_id: id, currency_pair: contract }) :
       await c.getFuturesOrder({ settle, order_id: id });
     const actual = child ? orderId(o.id) : check(ref, o.id, o.text);
     requireMatch(!child || actual === id);
+    requireMatch(('currency_pair' in o ? o.currency_pair : o.contract) === contract);
     const state = o.finish_as ?? o.status ?? '';
     const executed = o.left == null ? undefined : new D('amount' in o ? o.amount : o.size).minus(o.left).abs();
     return observation(actual, state, ['open'], ['filled', ...(state === 'closed' && new D(o.left ?? -1).isZero() ? ['closed'] : [])],
@@ -38,7 +65,7 @@ export function gate(p: BracketPlan, auth: { apiKey: string; apiSecret: string }
     },
     async inspect(ref) {
       if (ref.leg !== 'sl') return regular(ref, ref.id ?? ref.clientId);
-      const id = orderId(ref.id);
+      const id = await triggerId(ref);
       if (spot) {
         const o = await c.getPriceTriggeredOrder({ order_id: id });
         requireMatch(String(o.id) === id && o.market === contract);
@@ -48,18 +75,21 @@ export function gate(p: BracketPlan, auth: { apiKey: string; apiSecret: string }
         }
         return observation(id, o.status ?? '', ['open'], [], ['cancelled','failed','expired']);
       }
-      const o = await c.getFuturesPriceTriggeredOrder({ settle, order_id: numeric(id) });
+      const o = await getTrigger(id);
       requireMatch(String(o.id_string ?? o.id) === id && o.initial.contract === contract);
       if (o.finish_as === 'succeeded') {
-        const childId = orderId(o.trade_id || o.me_order_id);
+        const childId = orderId(o.trade_id);
         return { ...await regular(ref, childId, true), id, childId };
       }
       return observation(id, o.finish_as ?? o.status ?? '', ['open'], [], ['cancelled','failed','expired','invalid']);
     },
     async cancel(ref, o) {
       const order_id = o.childId ?? o.id;
-      if (ref.leg === 'sl' && !o.childId) return spot ? c.cancelSpotTriggeredOrder({ order_id }) :
-        c.cancelFuturesPriceTriggeredOrder({ settle, order_id: numeric(order_id) });
+      if (ref.leg === 'sl' && !o.childId) {
+        if (spot) return c.cancelSpotTriggeredOrder({ order_id });
+        // @ts-expect-error preserve the exact URL path ID as in getTrigger()
+        return c.cancelFuturesPriceTriggeredOrder({ settle, order_id });
+      }
       return spot ? c.cancelSpotOrder({ order_id, currency_pair: contract }) : c.cancelFuturesOrder({ order_id, settle });
     }
   };

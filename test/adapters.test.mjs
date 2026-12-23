@@ -88,3 +88,20 @@ for (const [idx,[exchange,market,symbol,Client]] of cases.entries()) {
     }
   });
 }
+test('Gate recovers a tagged trigger and cancels its full-width ID exactly',async t => {
+  const p = await planBracket({exchange:'gateio',market:'perp',symbol:'BTC/USDT',side:'buy',fixture:true,
+    entryPrice:'50000',riskQuote:'1',stopLossBps:'100',riskReward:'2'});
+  const ref = {leg:'sl',clientId:clientId(p,'a'.repeat(32),'sl')};
+  const id = '2100000000000000001';
+  const trigger = {id_string:id,initial:{contract:p.instrument,text:ref.clientId},status:'open'};
+  t.mock.method(Gate.prototype,'getFuturesAutoOrders',() => [
+    {...trigger,id_string:'111',initial:{contract:p.instrument,text:'unrelated'}},trigger
+  ]);
+  t.mock.method(Gate.prototype,'getFuturesPriceTriggeredOrder',({order_id}) => { assert.equal(order_id,id); return trigger; });
+  const cancel = t.mock.method(Gate.prototype,'cancelFuturesPriceTriggeredOrder',({order_id}) => assert.equal(order_id,id));
+  const g = gate(p,{});
+  const o = await g.inspect(ref);
+  assert.deepEqual(o,{id,state:'open'});
+  await g.cancel(ref,o);
+  assert.equal(cancel.mock.callCount(),1);
+});
