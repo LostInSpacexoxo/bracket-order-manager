@@ -42,7 +42,7 @@ function setup(t, winner) {
     assert.equal(a.stopPrice,'49500');
     return put(a,'sl');
   });
-  const control = { fillEntry: true, onInspect() {}, failPlace: false };
+  const control = { fillEntry: true, onInspect() {} };
   mock('getHFOrderDetailsByClientOid',({ clientOid }) => {
     const row = rows.get(clientOid);
     control.onInspect(row);
