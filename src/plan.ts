@@ -62,9 +62,13 @@ export async function planBracket(i: BracketInput) {
   if (risk.gt(maxR)) throw new CapError('maxRiskQuote exceeded');
   if (lots.isZero() || native.lt(r.minQty ?? 0) || (r.maxQty !== null && native.gt(r.maxQty)) ||
       base.times(D.min(stop, tp, entry)).lt(r.minNotional ?? 0)) throw new Error('Bracket violates venue size or notional limits');
-  const ratio = (a: Decimal, b: Decimal) => a.div(b).toSignificantDigits(48).toFixed();
+  function ratio(a: Decimal, b: Decimal) {
+    const quotient = a.div(b).toSignificantDigits(512);
+    return quotient.times(b).eq(a) ? quotient.toFixed() : quotient.toSignificantDigits(48).toFixed();
+  }
   return {
     exchange: r.exchange, market: r.market, symbol: r.symbol, instrument: r.instrument, side: i.side,
+    stopMode: r.exchange === 'hyperliquid' && r.market === 'spot' ? 'supervised' as const : 'native' as const,
     midpoint: r.midpoint, entryPrice: entry.toFixed(), takeProfitPrice: tp.toFixed(), stopLossPrice: stop.toFixed(),
     baseQuantity: base.toFixed(), nativeQuantity: native.toFixed(), entryNotional: notional.toFixed(),
     riskQuote: risk.toFixed(), rewardQuote: base.times(reward).toFixed(), riskRewardRatio: ratio(reward, distance),

@@ -7,7 +7,7 @@ import type { BracketPlan } from './plan.js';
 import { clientId, orderId, type Ref, type Leg } from './trading/order.js';
 
 type Phase = 'planned' | 'dry_run' | 'submitting' | 'entry_submitted' | 'entry_filled' | 'exit_submitted' |
-  'exits_placed' | 'tp_filled' | 'sl_filled' | 'cancel_requested' | 'order_canceled' | 'sibling_canceled' |
+  'exits_placed' | 'tp_filled' | 'sl_filled' | 'cancel_requested' | 'order_canceled' | 'stop_armed' | 'stop_triggered' | 'sibling_canceled' |
   'canceled' | 'cap_blocked' | 'error';
 export interface ManagedOrder extends Ref {
   state: 'unconfirmed' | 'open' | 'filled' | 'canceled';
@@ -32,6 +32,8 @@ export class Journal {
   last: Phase | undefined;
   reason?: string;
   canceling = false;
+  stopArmed = false;
+  stopTriggered = false;
   entrySince = 0;
   orders: Partial<Record<Leg, ManagedOrder>> = {};
   constructor(private readonly file?: string, writable = false) {
@@ -70,6 +72,9 @@ export class Journal {
       this.orders[o.leg] = o;
       if (o.leg === 'entry' && !old) this.entrySince = time;
     }
+    if (e.state === 'stop_armed') this.stopArmed = true;
+    if (e.state === 'stop_triggered') this.stopTriggered = true;
+    if (e.live !== undefined) this.live = e.live;
     if (e.state === 'cancel_requested') this.canceling = true;
     this.last = e.state;
     this.reason = e.reason;

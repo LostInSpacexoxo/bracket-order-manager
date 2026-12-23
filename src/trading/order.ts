@@ -11,6 +11,7 @@ export interface Observation {
   partial?: boolean;
 }
 export interface Gateway {
+  stopReached?(): Promise<boolean>;
   place(ref: Ref): Promise<string>;
   inspect(ref: Ref): Promise<Observation>;
   cancel(ref: Ref, observed: Observation): Promise<unknown>;

@@ -13,3 +13,6 @@ Use decimal strings throughout the ESM API. Normalize public books and instrumen
 
 ## Test plan
 Use isolated mocked SDKs and block network during tests. Cover normalization and sizing, invalid inputs, caps, live gates, both exit paths, interruption and timeout, replay, ambiguous submissions and redaction. Verify typecheck, build, offline tests and CLI/import from tarball and local Git installations. Leave public live checks to the maintainer.
+
+## Venue-specific execution
+Hyperliquid spot requires a supervised stop. Persist the armed stop and trigger decision, watch the executable side of the public book, cancel and confirm the resting target, then submit a tagged spot limit at the planned stop. Expose the stop mode in the plan. Recovery must never send a full-size stop after a partially filled target.

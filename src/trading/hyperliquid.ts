@@ -16,11 +16,19 @@ export function hyperliquid(p: BracketPlan, privateKey: string, user: string): G
   });
   const asset = p.instrument;
   return {
+    ...(p.market === 'spot' ? {
+      async stopReached() {
+        const { levels } = await c.getOrderBook({ coin: asset });
+        const bid = new D(levels[0][0].px), ask = new D(levels[1][0].px);
+        requireMatch(bid.gt(0) && ask.gte(bid));
+        return p.side === 'buy' ? bid.lte(p.stopLossPrice) : ask.gte(p.stopLossPrice);
+      }
+    } : {}),
     async place(ref) {
       const { side, price, stop, exit } = fields(p, ref.leg);
       const response = await c.submitOrder({ orders: [{ a: asset, b: side === 'buy', p: price, s: p.baseQuantity,
         r: p.market === 'perp' && exit, c: ref.clientId,
-        t: stop ? { trigger: { triggerPx: price, isMarket: false, tpsl: 'sl' } } : { limit: { tif: 'Gtc' } } }] });
+        t: stop && p.market === 'perp' ? { trigger: { triggerPx: price, isMarket: false, tpsl: 'sl' } } : { limit: { tif: 'Gtc' } } }] });
       requireMatch(response.status === 'ok');
       const status = response.response.data.statuses[0];
       if (typeof status === 'object' && 'filled' in status) return orderId(status.filled.oid);

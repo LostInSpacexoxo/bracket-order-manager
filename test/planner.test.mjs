@@ -50,3 +50,11 @@ test('caps, exclusive inputs, minima, and signed entry offsets', async () => {
   assert.equal((await planBracket({ ...defaults, entryPrice: undefined })).entryPrice,'49950');
   assert.equal((await planBracket({ ...defaults, entryPrice: undefined, entryOffsetBps: '-10' })).entryPrice,'50050');
 });
+test('terminating reward/risk ratios retain more than 48 significant digits',async () => {
+  const exact = D.clone({precision:256});
+  const stop = new exact(2).pow(156), entry = stop.times(2);
+  const p = await planBracket({...defaults,riskQuote:undefined,baseAmount:'0.0001',
+    entryPrice:entry.toFixed(),stopLossBps:undefined,stopLossPrice:stop.toFixed(),
+    riskReward:undefined,takeProfitPrice:entry.plus(1).toFixed(),maxOrderNotional:'1e47',maxRiskQuote:'1e47'});
+  assert.equal(p.riskRewardRatio,new exact(1).div(stop).toFixed());
+});

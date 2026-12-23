@@ -20,6 +20,7 @@ market                  spot
 symbol                  BTC/USDT
 instrument              BTC_USDT
 side                    buy
+stopMode                native
 midpoint                50000
 entryPrice              50000
 takeProfitPrice         51000
@@ -46,7 +47,7 @@ Omit `--fixture` for current keyless market data. Choose one sizing input, one s
 | Stop | `--stop-loss-price` or `--stop-loss-bps` | Below a buy entry or above a sell entry. |
 | Target | `--take-profit-price`, `--take-profit-bps` or `--risk-reward` | Above a buy entry or below a sell entry. A ratio of 2 requests twice the rounded stop distance. |
 
-The planner rounds the entry down for buys and up for sells, and rounds exits toward the entry. It rejects collapsed or inverted brackets. It floors size in native lots after rounding prices, including the base units per contract for linear perps. Risk sizing divides the budget by the rounded loss per lot and limits lots to the entry notional cap. The three legs must all satisfy venue minima. The notional and quote P&L values use decimal.js. Distance and ratio displays use up to 48 significant digits. Hyperliquid uses its significant-figure and decimal-place price grids. [Hyperliquid tick and lot sizes](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/tick-and-lot-size)
+The planner rounds the entry down for buys and up for sells, and rounds exits toward the entry. It rejects collapsed or inverted brackets. It floors size in native lots after rounding prices, including the base units per contract for linear perps. Risk sizing divides the budget by the rounded loss per lot and limits lots to the entry notional cap. The three legs must all satisfy venue minima. The notional and quote P&L values use decimal.js. Terminating distance and ratio values are exact. Recurring decimals display 48 significant digits. Hyperliquid uses its significant-figure and decimal-place price grids. [Hyperliquid tick and lot sizes](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/tick-and-lot-size)
 
 ## Run, inspect and cancel
 
@@ -67,11 +68,13 @@ npx bracket-order-manager cancel --journal ./bracket.jsonl --live
 
 **Lifecycle.** After a full entry fill, the manager places the protective stop first, followed by the take-profit limit. Perp exits request reduce-only. The process polls once per second by default and cancels the surviving sibling on a full exit fill. SIGINT, SIGTERM and entry timeout request targeted cleanup. `--cancel-on-exit` also requests cleanup after a supervision error. Each cancellation checks the tracked identity and verifies the terminal state. Cancellation releases outstanding orders and can leave an acquired position open.
 
+**Hyperliquid spot.** Plans show `stopMode: supervised`. The process arms a local stop after the entry fills and polls the native spot book. When the best bid reaches a long stop, or the best ask reaches a short stop, it records the trigger, confirms cancellation of the target and submits a tagged limit at the stop price. A partial target requires reconciliation before the remaining quantity can be closed. This protection depends on the supervisor staying online. [Hyperliquid spot order capabilities](https://docs.lrvx.dev/how-to/hyperliquid/)
+
 **Execution risk.** Risk and reward use planned prices, before fees, funding and slippage. Stop-limit orders can remain open through a gap. Partial entry fills wait for the full fill before exits are placed. A timeout after a partial fill can leave unprotected inventory. Spot venues can reserve balances for each exit, so the second leg may require additional available inventory. OCO is supervised by this process. Concurrent fills or a disconnected supervisor can leave residual exposure. Review positions and order status after any interruption or error.
 
 **Recovery.** Use one trusted local journal per bracket, per account. The default live path is `./bracket.jsonl`. Each intent is flushed before sending an order, each acknowledgement before sending the next. Run `status` at any time for the plan, last transition, order IDs, triggered children and unconfirmed client IDs. Rerun the same live command with the same account and planning inputs to resume from the recorded prices. A completed journal is idempotent. Use a fresh path for a new bracket. The manager holds a local single-writer lock. Stop the active supervisor before issuing a separate cancel command.
 
-An unknown outcome keeps its client ID in the journal. Recovery looks it up where the venue supports client-ID queries. If an order cannot be verified (for example a Gate trigger or Coinbase spot acknowledgement lost before its exchange ID was recorded), the manager reports an error and preserves the intent. Inspect that client tag on the venue before starting another bracket. On macOS, an ungraceful exit can leave the journal's IPC lock socket in the temporary directory.
+An unknown outcome keeps its client ID in the journal. Recovery looks it up where the venue supports client-ID queries. If an order cannot be verified (for example, its native client tag is absent from the venue’s available history), the manager reports an error and preserves the intent. Inspect that client tag on the venue before starting another bracket. On macOS, an ungraceful exit can leave the journal's IPC lock socket in the temporary directory.
 
 ## ESM library
 

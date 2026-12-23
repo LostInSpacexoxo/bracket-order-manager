@@ -87,6 +87,40 @@ async function closeExit(j: Journal, g: Gateway, leg: 'tp' | 'sl') {
   j.record({ state: 'sibling_canceled' });
 }
 
+// Hyperliquid spot cannot hold a native trigger. Persist the crossing before
+// releasing the TP reservation, so a restart never loses or repeats the decision.
+async function superviseSpotStop(j: Journal, g: Gateway, signal?: AbortSignal) {
+  if (!g.stopReached) throw new Error('Missing supervised stop price feed');
+  if (!j.stopArmed) j.record({ state: 'stop_armed' });
+  let target = j.orders.tp;
+  if (target && (target.state === 'open' || target.state === 'unconfirmed')) target = await inspect(j,g,target);
+  if (target?.state === 'filled') {
+    j.record({ state: 'sibling_canceled' });
+    return true;
+  }
+  if (!j.stopTriggered && await g.stopReached()) j.record({ state: 'stop_triggered' });
+  if (signal?.aborted) return false;
+  if (!j.stopTriggered) {
+    if (target?.state === 'canceled') throw new Error('Target canceled before trigger');
+    if (!target) {
+      await submit(j,g,'tp');
+      j.record({ state: 'exits_placed' });
+    }
+    return false;
+  }
+  if (target && target.state !== 'canceled') target = await cancelOne(j,g,target);
+  if (target?.state === 'filled') {
+    j.record({ state: 'sibling_canceled' });
+    return true;
+  }
+  if (target?.partial) throw new Error('Partial target requires size reconciliation');
+  if (signal?.aborted) return false;
+  if (!j.orders.sl) await submit(j,g,'sl');
+  const stop = await inspect(j,g,j.orders.sl!);
+  if (stop.state === 'canceled') throw new Error('Protective order canceled');
+  return stop.state === 'filled';
+}
+
 async function supervise(j: Journal, g: Gateway, options: RunOptions, interval: number) {
   if (!j.orders.entry && !options.signal?.aborted && !j.canceling) await submit(j,g,'entry');
   while (true) {
@@ -100,6 +134,8 @@ async function supervise(j: Journal, g: Gateway, options: RunOptions, interval: 
       if (options.entryTimeoutMs !== undefined && Date.now() >= j.entrySince + options.entryTimeoutMs) {
         await cleanup(j,g); return;
       }
+    } else if (j.plan!.stopMode === 'supervised') {
+      if (await superviseSpotStop(j,g,options.signal)) return;
     } else {
       const winner = (['sl','tp'] as const).find(leg => j.orders[leg]?.state === 'filled');
       if (winner) { await closeExit(j,g,winner); return; }
@@ -142,12 +178,13 @@ export async function executeBracket(i: BracketInput & RunOptions, opts: RunOpti
       let plan: BracketPlan;
       try { plan = await planBracket(i); }
       catch (e) {
-        j.record({ state: e instanceof CapError ? 'cap_blocked' : 'error' });
+        j.record({ state: e instanceof CapError ? 'cap_blocked' : 'error', live });
         throw e;
       }
       j.record({ state: 'planned', plan, live, nonce: randomBytes(16).toString('hex'), request });
     }
-    if (['dry_run','sibling_canceled','canceled'].includes(j.last!)) return j.status();
+    if (['dry_run','sibling_canceled','canceled'].includes(j.last!) ||
+        (j.last === 'sl_filled' && !j.active.length)) return j.status();
     let gateway: Gateway | undefined;
     try {
       caps(j.plan!,2);
