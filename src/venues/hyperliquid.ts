@@ -11,16 +11,19 @@ export function hyperliquid(p: Pair, data: unknown) {
   let size: unknown;
   if (p.market === 'spot') {
     const tokens = records(meta.tokens);
-    const base = match(tokens, t => named(t.name, p.base));
-    const quote = match(tokens, t => named(t.name, p.quote));
+    const base = match(tokens, (t) => named(t.name, p.base));
+    const quote = match(tokens, (t) => named(t.name, p.quote));
     requireMatch(Number.isSafeInteger(base.index) && Number.isSafeInteger(quote.index));
-    const pair = match(universe, u => Array.isArray(u.tokens) && u.tokens[0] === base.index && u.tokens[1] === quote.index);
+    const pair = match(
+      universe,
+      (u) => Array.isArray(u.tokens) && u.tokens[0] === base.index && u.tokens[1] === quote.index,
+    );
     name = pair.name;
     size = base.szDecimals;
   } else {
     // The default perp DEX (no dex parameter) is USDC margined.
     requireMatch(p.quote === 'USDC');
-    const asset = match(universe, u => named(u.name, p.base) && u.isDelisted !== true);
+    const asset = match(universe, (u) => named(u.name, p.base) && u.isDelisted !== true);
     name = asset.name;
     size = asset.szDecimals;
   }

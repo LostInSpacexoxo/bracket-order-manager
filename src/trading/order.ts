@@ -3,7 +3,11 @@ import type { BracketPlan } from '../plan.js';
 import type { Side } from '../types.js';
 
 export type Leg = 'entry' | 'tp' | 'sl';
-export interface Ref { leg: Leg; clientId: string; id?: string }
+export interface Ref {
+  leg: Leg;
+  clientId: string;
+  id?: string;
+}
 export interface Observation {
   state: 'open' | 'filled' | 'canceled';
   id: string;
@@ -19,11 +23,17 @@ export interface Gateway {
 
 export function clientId(p: BracketPlan, nonce: string, leg: Leg) {
   const part = { entry: '0', tp: '1', sl: '2' }[leg];
-  if (p.exchange === 'hyperliquid') return '0x62726b' + nonce.slice(0,25) + part;
-  if (p.exchange === 'kraken') return 'brk-' + nonce.slice(0,13) + part;
-  const prefix = p.exchange === 'gateio' ? 't-' : p.exchange === 'coinbase' ? 'cbnode' :
-    p.exchange === 'htx' && p.market === 'spot' ? 'AA8568bd0c' : '';
-  return prefix + 'brk-' + nonce.slice(0,20) + part;
+  if (p.exchange === 'hyperliquid') return '0x62726b' + nonce.slice(0, 25) + part;
+  if (p.exchange === 'kraken') return 'brk-' + nonce.slice(0, 13) + part;
+  const prefix =
+    p.exchange === 'gateio'
+      ? 't-'
+      : p.exchange === 'coinbase'
+        ? 'cbnode'
+        : p.exchange === 'htx' && p.market === 'spot'
+          ? 'AA8568bd0c'
+          : '';
+  return prefix + 'brk-' + nonce.slice(0, 20) + part;
 }
 export function fields(p: BracketPlan, leg: Leg) {
   const exit = leg !== 'entry';
@@ -44,10 +54,18 @@ export function check(ref: Ref, id: unknown, tag: unknown) {
   requireMatch((!ref.id || ref.id === actual) && ref.clientId === tag);
   return actual;
 }
-export function observation(id: string, state: string, open: string[], filled: string[], canceled: string[], executed?: unknown): Observation {
+export function observation(
+  id: string,
+  state: string,
+  open: string[],
+  filled: string[],
+  canceled: string[],
+  executed?: unknown,
+): Observation {
   if (open.includes(state)) return { id, state: 'open' };
   if (filled.includes(state)) return { id, state: 'filled' };
-  if (canceled.includes(state)) return { id, state: 'canceled', partial: executed != null && new D(String(executed)).abs().gt(0) };
+  if (canceled.includes(state))
+    return { id, state: 'canceled', partial: executed != null && new D(String(executed)).abs().gt(0) };
   throw new Error('Unrecognized venue order state');
 }
 // Some SDK fields require a JSON number. Only accept values that serialize back exactly.

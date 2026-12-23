@@ -1,5 +1,5 @@
 export const exchanges = ['gateio', 'kucoin', 'coinbase', 'kraken', 'htx', 'hyperliquid'] as const;
-export type Exchange = typeof exchanges[number];
+export type Exchange = (typeof exchanges)[number];
 export type Market = 'spot' | 'perp';
 export type Side = 'buy' | 'sell';
 

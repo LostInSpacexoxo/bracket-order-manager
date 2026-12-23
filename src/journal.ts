@@ -1,4 +1,12 @@
-import { appendFileSync, readFileSync, truncateSync, openSync, closeSync, fstatSync, fsyncSync } from 'node:fs';
+import {
+  appendFileSync,
+  readFileSync,
+  truncateSync,
+  openSync,
+  closeSync,
+  fstatSync,
+  fsyncSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
@@ -6,9 +14,24 @@ import { createHash } from 'node:crypto';
 import type { BracketPlan } from './plan.js';
 import { clientId, orderId, type Ref, type Leg } from './trading/order.js';
 
-type Phase = 'planned' | 'dry_run' | 'submitting' | 'entry_submitted' | 'entry_filled' | 'exit_submitted' |
-  'exits_placed' | 'tp_filled' | 'sl_filled' | 'cancel_requested' | 'order_canceled' | 'stop_armed' | 'stop_triggered' | 'sibling_canceled' |
-  'canceled' | 'cap_blocked' | 'error';
+type Phase =
+  | 'planned'
+  | 'dry_run'
+  | 'submitting'
+  | 'entry_submitted'
+  | 'entry_filled'
+  | 'exit_submitted'
+  | 'exits_placed'
+  | 'tp_filled'
+  | 'sl_filled'
+  | 'cancel_requested'
+  | 'order_canceled'
+  | 'stop_armed'
+  | 'stop_triggered'
+  | 'sibling_canceled'
+  | 'canceled'
+  | 'cap_blocked'
+  | 'error';
 export interface ManagedOrder extends Ref {
   state: 'unconfirmed' | 'open' | 'filled' | 'canceled';
   partial?: boolean;
@@ -36,25 +59,31 @@ export class Journal {
   stopTriggered = false;
   entrySince = 0;
   orders: Partial<Record<Leg, ManagedOrder>> = {};
-  constructor(private readonly file?: string, writable = false) {
+  constructor(
+    private readonly file?: string,
+    writable = false,
+  ) {
     if (!file) return;
     let data: Buffer;
-    try { data = readFileSync(file); }
-    catch (e) {
+    try {
+      data = readFileSync(file);
+    } catch (e) {
       if (writable && (e as NodeJS.ErrnoException).code === 'ENOENT') return;
       throw new Error('Cannot read bracket journal');
     }
     const end = data.lastIndexOf(10) + 1;
     try {
-      for (const line of data.subarray(0,end).toString('utf8').split('\n')) {
+      for (const line of data.subarray(0, end).toString('utf8').split('\n')) {
         if (!line) continue;
         const { event, checksum } = JSON.parse(line);
         if (checksum !== digest(JSON.stringify(event))) throw new Error();
         this.apply(event, event.time);
       }
-    } catch { throw new Error('Invalid bracket journal'); }
+    } catch {
+      throw new Error('Invalid bracket journal');
+    }
     // A write that did not reach its newline was never acknowledged by the manager.
-    if (writable && data.length !== end) truncateSync(file,end);
+    if (writable && data.length !== end) truncateSync(file, end);
   }
   private apply(e: Event, time: number) {
     if (e.plan) {
@@ -65,9 +94,15 @@ export class Journal {
       this.request = e.request!;
     }
     if (e.order) {
-      const o = e.order, old = this.orders[o.leg];
-      if (!this.plan || !['entry','tp','sl'].includes(o.leg) || o.clientId !== clientId(this.plan,this.nonce,o.leg) ||
-          (old?.id && old.id !== o.id) || (o.state !== 'unconfirmed' && !orderId(o.id)))
+      const o = e.order,
+        old = this.orders[o.leg];
+      if (
+        !this.plan ||
+        !['entry', 'tp', 'sl'].includes(o.leg) ||
+        o.clientId !== clientId(this.plan, this.nonce, o.leg) ||
+        (old?.id && old.id !== o.id) ||
+        (o.state !== 'unconfirmed' && !orderId(o.id))
+      )
         throw new Error('Invalid managed order');
       this.orders[o.leg] = o;
       if (o.leg === 'entry' && !old) this.entrySince = time;
@@ -80,22 +115,31 @@ export class Journal {
     this.reason = e.reason;
   }
   record(event: Event) {
-    const time = Date.now(), payload = { ...event, time };
+    const time = Date.now(),
+      payload = { ...event, time };
     if (this.file) {
       const checksum = digest(JSON.stringify(payload));
-      appendFileSync(this.file, JSON.stringify({ event: payload, checksum }) + '\n', { flush: true, mode: 0o600 });
+      appendFileSync(this.file, JSON.stringify({ event: payload, checksum }) + '\n', {
+        flush: true,
+        mode: 0o600,
+      });
     }
-    this.apply(event,time);
+    this.apply(event, time);
   }
   get active() {
-    return Object.values(this.orders).filter(o => o.state === 'open' || o.state === 'unconfirmed');
+    return Object.values(this.orders).filter((o) => o.state === 'open' || o.state === 'unconfirmed');
   }
   status() {
     const orders = Object.values(this.orders);
-    return { state: this.last ?? 'empty', live: this.live, plan: this.plan ?? null,
-      openManagedOrderIds: this.active.flatMap(o => o.id ? [o.childId ?? o.id] : []),
-      unconfirmedClientOrderIds: this.active.filter(o => !o.id).map(o => o.clientId),
-      orders, ...(this.reason ? { reason: this.reason } : {}) };
+    return {
+      state: this.last ?? 'empty',
+      live: this.live,
+      plan: this.plan ?? null,
+      openManagedOrderIds: this.active.flatMap((o) => (o.id ? [o.childId ?? o.id] : [])),
+      unconfirmedClientOrderIds: this.active.filter((o) => !o.id).map((o) => o.clientId),
+      orders,
+      ...(this.reason ? { reason: this.reason } : {}),
+    };
   }
 }
 export const digest = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -112,25 +156,38 @@ export async function withJournal<T>(file: string | undefined, fn: (j: Journal) 
   if (typeof file !== 'string' || !file.trim()) throw new Error('A journal path is required');
   const path = resolve(file);
   // Path aliases (symlinks and hard links) must contend for the same writer.
-  const fd = openSync(path,'a',0o600);
+  const fd = openSync(path, 'a', 0o600);
   let key: string;
   try {
-    const stat = fstatSync(fd,{ bigint: true });
+    const stat = fstatSync(fd, { bigint: true });
     if (!stat.isFile()) throw new Error('Expected a regular journal file');
-    key = digest(stat.dev + '/' + stat.ino).slice(0,40);
+    key = digest(stat.dev + '/' + stat.ino).slice(0, 40);
     if (stat.size === 0n && process.platform !== 'win32') {
-      const dir = openSync(dirname(path),'r');
-      try { fsyncSync(dir); } finally { closeSync(dir); }
+      const dir = openSync(dirname(path), 'r');
+      try {
+        fsyncSync(dir);
+      } finally {
+        closeSync(dir);
+      }
     }
-  } finally { closeSync(fd); }
+  } finally {
+    closeSync(fd);
+  }
   const name = 'bracket-manager-' + key;
-  const endpoint = process.platform === 'linux' ? '\0' + name : process.platform === 'win32' ?
-    '\\\\.\\pipe\\' + name : join(tmpdir(), name + '.sock');
-  const lock = createServer(socket => socket.destroy());
+  const endpoint =
+    process.platform === 'linux'
+      ? '\0' + name
+      : process.platform === 'win32'
+        ? '\\\\.\\pipe\\' + name
+        : join(tmpdir(), name + '.sock');
+  const lock = createServer((socket) => socket.destroy());
   await new Promise<void>((ok, fail) => {
     lock.once('error', () => fail(new Error('Cannot acquire journal lock (another manager may be active)')));
     lock.listen(endpoint, ok);
   });
-  try { return await fn(new Journal(path,true)); }
-  finally { await new Promise<void>(ok => lock.close(() => ok())); }
+  try {
+    return await fn(new Journal(path, true));
+  } finally {
+    await new Promise<void>((ok) => lock.close(() => ok()));
+  }
 }

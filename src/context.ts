@@ -13,7 +13,8 @@ import { fixtures } from './fixtures.js';
 const parsers = { gateio, kucoin, coinbase, kraken, htx, hyperliquid };
 
 function context(rules: ReturnType<typeof gateio>, bid: unknown, ask: unknown): VenueContext {
-  const b = amount(bid, 'bid'), a = amount(ask, 'ask');
+  const b = amount(bid, 'bid'),
+    a = amount(ask, 'ask');
   if (b.gt(a)) throw new Error('Crossed book');
   return { ...rules, bid: b.toFixed(), ask: a.toFixed(), midpoint: b.plus(a).div(2).toFixed() };
 }
@@ -79,7 +80,10 @@ async function live(p: Pair) {
       const { SpotClient, FuturesClient } = await import('@siebly/htx-api');
       if (spot) {
         const c = new SpotClient({}, network);
-        const r = htx(p, (await c.getMarketSymbolsSettings({ symbols: (p.base + p.quote).toLowerCase() })).data);
+        const r = htx(
+          p,
+          (await c.getMarketSymbolsSettings({ symbols: (p.base + p.quote).toLowerCase() })).data,
+        );
         const { tick } = await c.getTicker({ symbol: r.instrument });
         return context(r, tick.bid[0], tick.ask[0]);
       }
@@ -99,12 +103,17 @@ async function live(p: Pair) {
 }
 
 export async function fetchVenueContext({ exchange, market, symbol, fixture }: Lookup) {
-  if (!exchanges.includes(exchange) || !['spot','perp'].includes(market)) throw new Error('Invalid venue or market');
-  if (typeof symbol !== 'string' || !/^[A-Z0-9._-]{1,32}\/[A-Z0-9._-]{1,32}$/.test(symbol)) throw new Error('Expected symbol BASE/QUOTE');
+  if (!exchanges.includes(exchange) || !['spot', 'perp'].includes(market))
+    throw new Error('Invalid venue or market');
+  if (typeof symbol !== 'string' || !/^[A-Z0-9._-]{1,32}\/[A-Z0-9._-]{1,32}$/.test(symbol))
+    throw new Error('Expected symbol BASE/QUOTE');
   const [base, quote] = symbol.split('/');
   const p = { exchange, market, symbol, base, quote };
   if (fixture === true) return context(parsers[exchange](p, fixtures[exchange][market]), '49999', '50001');
   rejectTrace();
-  try { return await live(p); }
-  catch { throw new Error('Public order book or instrument lookup failed for ' + exchange + ' ' + market); }
+  try {
+    return await live(p);
+  } catch {
+    throw new Error('Public order book or instrument lookup failed for ' + exchange + ' ' + market);
+  }
 }
