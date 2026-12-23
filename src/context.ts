@@ -6,6 +6,7 @@ import { coinbase } from './venues/coinbase.js';
 import { kraken } from './venues/kraken.js';
 import { htx } from './venues/htx.js';
 import { hyperliquid } from './venues/hyperliquid.js';
+import { rejectTrace } from './trading/index.js';
 import { network } from './network.js';
 import { fixtures } from './fixtures.js';
 
@@ -103,6 +104,7 @@ export async function fetchVenueContext({ exchange, market, symbol, fixture }: L
   const [base, quote] = symbol.split('/');
   const p = { exchange, market, symbol, base, quote };
   if (fixture === true) return context(parsers[exchange](p, fixtures[exchange][market]), '49999', '50001');
+  rejectTrace();
   try { return await live(p); }
   catch { throw new Error('Public order book or instrument lookup failed for ' + exchange + ' ' + market); }
 }
