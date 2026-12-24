@@ -1,6 +1,10 @@
 # bracket-order-manager
 
 ```sh
+npm install bracket-order-manager
+# or run directly:
+npx bracket-order-manager --help
+# or install from GitHub:
 npm install github:LostInSpacexoxo/bracket-order-manager
 ```
 
